@@ -61,7 +61,7 @@
 
 界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。
 
-**快速入口：** [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
+**快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
 
 > [!IMPORTANT]
 > 本仓库只维护阅读器本体和扩展运行环境，不提供、内置、托管或推荐漫画源。网络漫画源需由用户自行合法配置，具体内容及源站可用性由相应扩展和服务决定。
@@ -398,7 +398,7 @@ VeneraNext 免费开源，靠自愿赞助维持更新。欢迎[在爱发电赞�
 
 「加入鸣谢」档的爱发电昵称会在赞助有效期间列入应用和 GitHub 的「当前赞助者」。¥10/月爱心档也有留名权益，昵称可在独立的爱心赞助名单中查看。如需撤下昵称，可联系维护者。
 
-[在线赞助者名单](https://cyrilpeng.github.io/Venera-Next/) · [赞助档位与展示规则](SPONSORS.md)
+[在线赞助者名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [赞助档位与展示规则](SPONSORS.md)
 
 ---
 

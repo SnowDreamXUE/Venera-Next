@@ -1,4 +1,4 @@
-"""Prepare the public sponsor site from a temporary, normalized Afdian export.
+"""Build the project homepage, sponsor page, and public sponsor catalog.
 
 The normalized export uses the following fields:
 
@@ -26,6 +26,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from string import Template
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -33,7 +34,13 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[2]
 SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
 LEGACY_PATH = ROOT / "sponsors.json"
-POLICY_URL = "https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md"
+SITE_SOURCE = ROOT / "site"
+STATIC_SITE_FILES = {
+    "index.html": SITE_SOURCE / "index.html",
+    "site.css": SITE_SOURCE / "site.css",
+    "assets/icon.svg": ROOT / "assets" / "Venera-Next.svg",
+    "assets/reader-home.jpg": SITE_SOURCE / "assets" / "reader-home.jpg",
+}
 README_LABELS = {
     ROOT / "README.md": "置顶赞助",
     ROOT / "README.en.md": "Featured sponsors",
@@ -329,43 +336,14 @@ def _html_section(sponsors: tuple[Sponsor, ...]) -> str:
 
 
 def render_sponsors_html(sections: SponsorSections) -> str:
-    return f"""<!doctype html>
-<html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>赞助者名单 · VeneraNext</title>
-<style>
-  :root {{ color-scheme: light dark; }}
-  body {{ margin: auto; padding: 2rem 1rem; max-width: 42rem;
-         font: 1rem/1.65 system-ui, sans-serif; overflow-wrap: anywhere; }}
-  h1, h2, summary {{ line-height: 1.35; }}
-  section, details {{ margin-block: 1.5rem; border-block-start: 1px solid GrayText; }}
-  details {{ padding-block-start: 1rem; }}
-  summary {{ cursor: pointer; font-weight: 700; font-size: 1.25rem; }}
-  li {{ margin-block: .25rem; }}
-  small {{ margin-inline-start: .35rem; }}
-</style>
-<main>
-  <h1>VeneraNext 赞助者名单</h1>
-  <p>感谢每一位支持项目的赞助者。VeneraNext 开源免费，靠自愿赞助维持更新。</p>
-  <p><a href="https://ifdian.net/a/cyril/plan">在爱发电赞助项目</a></p>
-  <section><h2>置顶赞助</h2>
-    {_html_section(sections.featured)}
-  </section>
-  <section><h2>当前赞助者</h2>
-    {_html_section(sections.current)}
-  </section>
-  <details>
-    <summary>¥10/月爱心赞助（{len(sections.love)}）</summary>
-    {_html_section(sections.love)}
-  </details>
-  <section><h2>历史赞助者</h2>
-    {_html_section(sections.historical)}
-  </section>
-  <p><a href="{POLICY_URL}">查看档位与展示规则</a></p>
-</main>
-</html>
-"""
+    template = Template(_read_text(SITE_SOURCE / "sponsors.template.html"))
+    return template.substitute(
+        featured=_html_section(sections.featured),
+        current=_html_section(sections.current),
+        love_count=len(sections.love),
+        love=_html_section(sections.love),
+        historical=_html_section(sections.historical),
+    )
 
 
 def render_readme_featured(
@@ -433,14 +411,14 @@ def public_names(payload: object) -> Counter[str]:
     return names
 
 
-def _read_published_file(filename: str, *, allow_missing: bool = False) -> str | None:
+def _read_published_file(filename: str, *, allow_missing: bool = False) -> bytes | None:
     request = Request(
         f"{SITE_URL}{filename}?v={time.time_ns()}",
         headers={"Cache-Control": "no-cache"},
     )
     try:
         with urlopen(request, timeout=20) as response:
-            return response.read().decode("utf-8")
+            return response.read()
     except HTTPError as error:
         error.close()
         if allow_missing and error.code == 404:
@@ -463,10 +441,9 @@ def main(argv: list[str] | None = None) -> None:
     sections = build_sections(parse_source(json.loads(_read_text(args.source))))
     catalog_json = render_public_json(sections)
     catalog = json.loads(catalog_json)
-    page = render_sponsors_html(sections)
     legacy_json = _read_text(LEGACY_PATH)
     published_json = _read_published_file("sponsors.json", allow_missing=args.bootstrap_pages)
-    baseline_json = legacy_json if published_json is None else published_json
+    baseline_json = legacy_json if published_json is None else published_json.decode("utf-8")
     baseline = json.loads(baseline_json)
     current_names = public_names(catalog)
     removed = public_names(baseline) - current_names
@@ -484,13 +461,17 @@ def main(argv: list[str] | None = None) -> None:
     if refresh_legacy and legacy_json != catalog_json:
         repo_updates[LEGACY_PATH.name] = catalog_json
 
-    changed = (
-        published_json is None or baseline != catalog
-        or _read_published_file("index.html", allow_missing=True) != page
+    site_files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
+    site_files["sponsors/index.html"] = render_sponsors_html(sections).encode("utf-8")
+    changed = published_json is None or baseline != catalog or any(
+        _read_published_file(name, allow_missing=True) != content
+        for name, content in site_files.items()
     )
-    args.site_dir.mkdir(parents=True, exist_ok=True)
-    (args.site_dir / "sponsors.json").write_text(catalog_json, encoding="utf-8")
-    (args.site_dir / "index.html").write_text(page, encoding="utf-8")
+    site_files["sponsors.json"] = catalog_json.encode("utf-8")
+    for name, content in site_files.items():
+        path = args.site_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
     if args.preview_baseline:
         args.preview_baseline.write_text(baseline_json, encoding="utf-8")
     if repo_updates:

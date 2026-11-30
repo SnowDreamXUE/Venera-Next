@@ -2,7 +2,7 @@
 
 感谢每一位支持 VeneraNext 持续维护的赞助者 ❤️
 
-[查看 VeneraNext 赞助者名单](https://cyrilpeng.github.io/Venera-Next/)。名单分为置顶赞助、当前赞助者、¥10/月爱心赞助和历史赞助者。停止赞助后仍会保留昵称，赞助者可以随时申请修改昵称或取消展示。
+[查看 VeneraNext 赞助者名单](https://cyrilpeng.github.io/Venera-Next/sponsors/)。名单分为置顶赞助、当前赞助者、¥10/月爱心赞助和历史赞助者。停止赞助后仍会保留昵称，赞助者可以随时申请修改昵称或取消展示。
 
 VeneraNext 免费开源，靠自愿赞助维持更新。欢迎[在爱发电赞助项目](https://ifdian.net/a/cyril/plan)。
 

@@ -243,6 +243,17 @@ class PrepareSponsorPagesTest(unittest.TestCase):
     def catalog(self, *records):
         return sponsors.render_public_json(self.sections(*records))
 
+    def published_files(self, *records):
+        files = {name: path.read_bytes() for name, path in sponsors.STATIC_SITE_FILES.items()}
+        files["sponsors/index.html"] = sponsors.render_sponsors_html(self.sections(*records)).encode()
+        files["sponsors.json"] = self.catalog(*records).encode()
+        return files
+
+    def mock_published(self, files):
+        def read(name, *, allow_missing=False):
+            return files.get(name) if allow_missing else files[name]
+        return patch.object(sponsors, "_read_published_file", side_effect=read)
+
     def write_source(self, *records):
         self.source.write_text(json.dumps(self.payload(*records)), encoding="utf-8")
 
@@ -263,13 +274,24 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 self.prepare()
             self.prepare("--bootstrap-pages")
 
-        self.assertEqual({path.name for path in self.site.iterdir()}, {"index.html", "sponsors.json"})
+        files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
+        self.assertEqual(files, {
+            "index.html", "sponsors/index.html", "sponsors.json", "site.css",
+            "assets/icon.svg", "assets/reader-home.jpg",
+        })
+        home = (self.site / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="sponsors/"', home)
+        self.assertIn("/releases/latest", home)
+        self.assertNotIn(self.record["name"], home)
+        sponsor_page = (self.site / "sponsors/index.html").read_text(encoding="utf-8")
+        self.assertIn('href="../"', sponsor_page)
+        self.assertIn(self.record["name"], sponsor_page)
         self.assertIn("site_changed=true", self.github_output.read_text(encoding="utf-8"))
         self.assertFalse(self.updates.exists())
 
     def test_duplicate_love_names_are_protected_by_the_published_baseline(self):
         previous = self.catalog(self.record, self.record)
-        with patch.object(sponsors, "_read_published_file", return_value=previous):
+        with self.mock_published({"sponsors.json": previous.encode()}):
             with self.assertRaisesRegex(ValueError, "remove or replace 1"):
                 self.prepare("--bootstrap-pages")
             self.assertFalse(self.site.exists())
@@ -282,25 +304,34 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         current = _monthly("New supporter", 30, "2026-01-02")
         self.write_source(self.record, current)
         results = [
-            (self.catalog(self.record), "site_changed=true"),
-            (self.catalog(self.record, current), "site_changed=false"),
+            (self.published_files(self.record), "site_changed=true"),
+            (self.published_files(self.record, current), "site_changed=false"),
         ]
         for published, expected in results:
-            with self.subTest(expected=expected), patch.object(
-                sponsors, "_read_published_file", side_effect=[
-                    published, sponsors.render_sponsors_html(self.sections(self.record, current)),
-                ],
-            ):
+            with self.subTest(expected=expected), self.mock_published(published):
                 self.github_output.unlink(missing_ok=True)
                 self.prepare()
                 self.assertIn(expected, self.github_output.read_text(encoding="utf-8"))
                 self.assertFalse(self.updates.exists())
 
+    def test_pages_publish_html_and_asset_changes_without_a_catalog_change(self):
+        for name in (*sponsors.STATIC_SITE_FILES, "sponsors/index.html"):
+            for previous in (None, b"outdated"):
+                files = self.published_files(self.record)
+                if previous is None:
+                    del files[name]
+                else:
+                    files[name] = previous
+                with self.subTest(name=name, previous=previous), self.mock_published(files):
+                    self.github_output.unlink(missing_ok=True)
+                    self.prepare()
+                    outputs = self.github_output.read_text(encoding="utf-8")
+                    self.assertIn("site_changed=true", outputs)
+                    self.assertIn("repo_changed=false", outputs)
+
     def test_approved_removal_refreshes_legacy_even_after_pages_was_updated(self):
         self.write_source()
-        with patch.object(sponsors, "_read_published_file", side_effect=[
-            self.catalog(), sponsors.render_sponsors_html(self.sections()),
-        ]):
+        with self.mock_published(self.published_files()):
             self.prepare("--allow-removal")
 
         self.assertEqual((self.updates / "sponsors.json").read_text(encoding="utf-8"), self.catalog())

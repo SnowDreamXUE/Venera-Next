@@ -61,7 +61,7 @@ Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリ�
 
 アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
-**クイックリンク：** [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
+**クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
 > [!IMPORTANT]
 > このリポジトリはリーダー本体と拡張の実行環境をメンテナンスします。漫画ソースの提供、同梱、ホスティング、推奨は行いません。利用者自身が適法な拡張を設定する必要があります。内容と利用可否は各拡張とサービスに依存します。
@@ -399,7 +399,7 @@ VeneraNext は無料のオープンソースプロジェクトで、皆さまか
 
 月額30元のプランで支援している間、愛発電のニックネームがアプリと GitHub の「現在のスポンサー」に掲載されます。月額10元のプランには専用の一覧があります。掲載の取り下げを希望する場合は、メンテナーにご連絡ください。
 
-[スポンサー一覧](https://cyrilpeng.github.io/Venera-Next/) · [支援プランと表示方針](SPONSORS.md)（中国語）
+[スポンサー一覧](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [支援プランと表示方針](SPONSORS.md)（中国語）
 
 ---
 

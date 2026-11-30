@@ -1,6 +1,12 @@
 name: 同步赞助者名单
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "assets/Venera-Next.svg"
+      - ".github/scripts/generate_sponsors.py"
   schedule:
     # 北京时间每天 00:15，同步延迟不会影响应用核心功能。
     - cron: "15 16 * * *"
@@ -70,7 +76,7 @@ jobs:
             python3 .github/scripts/sync_afdian_sponsors.py --output "$RUNNER_TEMP/sponsor-source.json"
           fi
 
-      - name: 生成公开名单并核对上一版
+      - name: 生成项目主页与赞助名单并核对线上版本
         id: prepare
         if: inputs.diagnose_love != true
         run: |
@@ -124,7 +130,7 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - name: 发布赞助名单到 Pages
+      - name: 发布项目主页与赞助名单到 Pages
         id: pages
         uses: actions/deploy-pages@v5
 

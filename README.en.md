@@ -61,7 +61,7 @@ The app supports Venera-compatible JavaScript extensions, local reading, search,
 
 The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**.
 
-**Quick links:** [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > This repository maintains the reader and extension runtime. It does not provide, bundle, host, or recommend comic sources. Users must configure legal extensions themselves; content and availability depend on the corresponding extension and service.
@@ -399,7 +399,7 @@ VeneraNext is free and open source, and voluntary donations support ongoing main
 
 Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
 
-[Sponsor list](https://cyrilpeng.github.io/Venera-Next/) · [Sponsorship tiers and display policy](SPONSORS.md) (in Chinese)
+[Sponsor list](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Sponsorship tiers and display policy](SPONSORS.md) (in Chinese)
 
 ---
 

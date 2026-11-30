@@ -1,6 +1,8 @@
 # 爱发电名单维护
 
-「同步赞助者名单」每天检查爱发电。公开内容有变化时才部署到 GitHub Pages，网页供读者查看，`sponsors.json` 供应用读取。同步以 Pages 上的上一版公开名单核对昵称和人数。读取失败时暂停更新。首次部署时可用 `bootstrap_pages=true`，如果 Pages 上还没有 JSON，就以仓库的兼容名单为准。[在线名单](https://cyrilpeng.github.io/Venera-Next/)
+GitHub Pages 根目录是[项目主页](https://cyrilpeng.github.io/Venera-Next/)，[赞助者名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) 位于 `sponsors/`，应用读取根目录的 `sponsors.json`。主页、样式和赞助页模板位于 `site/`。这些文件、项目图标或生成脚本合入 `main` 后，「同步赞助者名单」会检查并部署有变化的站点文件。
+
+工作流也会每天检查爱发电。同步以 Pages 上的上一版公开名单核对昵称和人数。读取失败时暂停更新。首次部署时可用 `bootstrap_pages=true`，如果 Pages 上还没有 JSON，就以仓库的兼容名单为准。
 
 公开鸣谢使用爱发电账号昵称。账号改名后，在爱发电后台核对是同一账号，再手动运行「同步赞助者名单」并保留 `dry_run=true`。对照 `sponsor-sync-preview` 中的 `previous.json` 和新生成的 `sponsors.json`，确认只有预期变化后，在 `main` 上用 `dry_run=false` 和 `allow_removal=true` 同步。正式运行会重新查询爱发电，完成后检查线上名单和旧版快照。
 
