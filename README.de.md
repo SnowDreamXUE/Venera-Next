@@ -395,7 +395,7 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 <a id="sponsors"></a>
 ## 11. Sponsoren
 
-VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege. Wir empfehlen die [Stufe für 30 ¥ pro Monat auf Afdian](https://ifdian.net/a/cyril/plan).
+VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege. Du kannst [das Projekt auf Afdian unterstützen](https://ifdian.net/a/cyril/plan).
 
 Solange dein Sponsoring für 30 ¥ pro Monat aktiv ist, erscheint dein Afdian-Spitzname in der App und auf GitHub unter „Aktuelle Sponsoren“. Die Stufe für 10 ¥ pro Monat hat eine eigene Liste. Wenn du deinen Namen entfernen lassen möchtest, wende dich an den Projektbetreuer.
 

@@ -395,7 +395,7 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 <a id="sponsors"></a>
 ## 11. Sponsors
 
-VeneraNext is free and open source, and voluntary donations support ongoing maintenance. We recommend the [¥30/month tier on Afdian](https://ifdian.net/a/cyril/plan).
+VeneraNext is free and open source, and voluntary donations support ongoing maintenance. You can [support the project on Afdian](https://ifdian.net/a/cyril/plan).
 
 Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
 

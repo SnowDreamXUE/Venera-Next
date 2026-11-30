@@ -121,7 +121,7 @@ class _SponsorsPageState extends State<SponsorsPage> {
                 icon: const Icon(Icons.open_in_new),
                 iconAlignment: IconAlignment.end,
                 label: Text(
-                  'Afdian · ¥30/month recommended'.tl,
+                  'Sponsor on Afdian'.tl,
                   textAlign: TextAlign.center,
                 ),
               ),

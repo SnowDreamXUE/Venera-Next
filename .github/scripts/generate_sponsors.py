@@ -348,7 +348,7 @@ def render_sponsors_html(sections: SponsorSections) -> str:
 <main>
   <h1>VeneraNext 赞助者名单</h1>
   <p>感谢每一位支持项目的赞助者。VeneraNext 开源免费，靠自愿赞助维持更新。</p>
-  <p><a href="https://ifdian.net/a/cyril/plan">在爱发电赞助项目（推荐 ¥30/月）</a></p>
+  <p><a href="https://ifdian.net/a/cyril/plan">在爱发电赞助项目</a></p>
   <section><h2>置顶赞助</h2>
     {_html_section(sections.featured)}
   </section>
