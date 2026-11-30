@@ -55,6 +55,7 @@ class SyncResult:
     published_count: int
     skipped_without_name: int
     unknown_plan_ids: tuple[str, ...]
+    love_order_fallback_count: int
     love_diagnostics: dict[str, object] | None = None
 
 
@@ -292,31 +293,32 @@ def _valid_order(order: dict[str, object]) -> bool:
 def _summarize_love_orders(
     order_rows: list[dict[str, object]],
     plan_tiers: dict[str, int],
+    love_orders_by_user: Counter[str],
     records_by_user: dict[str, dict[str, object]],
     skipped_by_user: dict[str, str],
+    love_order_fallback_count: int,
 ) -> dict[str, object]:
-    love_accounts: set[str] = set()
     custom_accounts: set[str] = set()
-    love_orders = 0
     custom_orders = 0
     other_plan_orders = 0
     for order in order_rows:
         user_id = _non_empty_string(order.get("user_id"))
-        if not user_id or not _valid_order(order) or _int(order.get("product_type")) != 0:
+        if (
+            not user_id
+            or not _valid_order(order)
+            or _int(order.get("product_type")) != 0
+            or _decimal(order.get("total_amount")) != LOVE_TIER
+        ):
             continue
         plan_id = _non_empty_string(order.get("plan_id"))
-        if plan_tiers.get(plan_id or "") == LOVE_TIER:
-            love_orders += 1
-            love_accounts.add(user_id)
-        elif _decimal(order.get("total_amount")) == LOVE_TIER:
-            if plan_id is None:
-                custom_orders += 1
-                custom_accounts.add(user_id)
-            else:
-                other_plan_orders += 1
+        if plan_id is None:
+            custom_orders += 1
+            custom_accounts.add(user_id)
+        elif plan_tiers.get(plan_id) != LOVE_TIER:
+            other_plan_orders += 1
 
     coverage: Counter[str] = Counter()
-    for account in love_accounts:
+    for account in love_orders_by_user:
         record = records_by_user.get(account)
         if record is None:
             category = skipped_by_user.get(account, "missing_from_sponsor_api")
@@ -326,8 +328,8 @@ def _summarize_love_orders(
             category = "in_other_lists"
         coverage[category] += 1
     return {
-        "love_plan_orders": love_orders,
-        "love_plan_accounts": len(love_accounts),
+        "love_plan_orders": sum(love_orders_by_user.values()),
+        "love_plan_accounts": len(love_orders_by_user),
         "love_plan_account_coverage": dict(sorted(coverage.items())),
         "custom_paid_ten_yuan_orders": custom_orders,
         "custom_paid_ten_yuan_accounts": len(custom_accounts),
@@ -335,6 +337,7 @@ def _summarize_love_orders(
         "published_love_accounts": sum(
             record["tier"] == LOVE_TIER for record in records_by_user.values()
         ),
+        "published_love_accounts_recovered_from_orders": love_order_fallback_count,
     }
 
 
@@ -371,14 +374,19 @@ def build_sponsor_source(
         raise ValueError("now must be timezone-aware")
     now = now.astimezone(SHANGHAI)
     qualifying_one_time_users: set[str] = set()
+    love_orders_by_user: Counter[str] = Counter()
     for order in order_rows:
         user_id = _non_empty_string(order.get("user_id"))
-        if (
-            user_id is not None
-            and user_id in one_time_public_user_ids
-            and _valid_order(order)
-            and not _non_empty_string(order.get("plan_id"))
-            and (_int(order.get("product_type")) or 0) == 0
+        if user_id is None or not _valid_order(order):
+            continue
+        plan_id = _non_empty_string(order.get("plan_id"))
+        product_type = _int(order.get("product_type"))
+        if product_type == 0 and plan_id and config.plan_tiers.get(plan_id) == LOVE_TIER:
+            love_orders_by_user[user_id] += 1
+        elif (
+            user_id in one_time_public_user_ids
+            and not plan_id
+            and (product_type or 0) == 0
             and (_decimal(order.get("total_amount")) or Decimal(0))
             >= config.one_time_minimum
         ):
@@ -388,6 +396,7 @@ def build_sponsor_source(
     skipped_by_user: dict[str, str] = {}
     unknown_plan_ids: set[str] = set()
     skipped_without_name = 0
+    love_order_fallback_count = 0
     for sponsor in sponsor_rows:
         user = sponsor.get("user")
         if not isinstance(user, dict):
@@ -419,7 +428,8 @@ def build_sponsor_source(
                 recognized_plans.append((tier, _int(plan.get("expire_time"))))
 
         has_one_time_acknowledgement = user_id in qualifying_one_time_users
-        if not (recognized_plans or has_one_time_acknowledgement):
+        has_love_order = user_id in love_orders_by_user
+        if not (recognized_plans or has_one_time_acknowledgement or has_love_order):
             skipped_by_user[user_id] = "no_recognized_plan"
             continue
 
@@ -478,15 +488,15 @@ def build_sponsor_source(
                 "monthlyAmount": monthly_amount,
                 **profile_fields,
             }
-        elif historical_plans:
-            tier = max(plan[0] for plan in historical_plans)
+        elif historical_plans or (has_love_order and not has_one_time_acknowledgement):
+            tier = max((plan[0] for plan in historical_plans), default=LOVE_TIER)
             expire_times = [expire for _, expire in historical_plans if expire]
-            ended_at = (
-                _timestamp_date(max(expire_times))
-                if expire_times
-                else _timestamp_date(sponsor.get("last_pay_time"))
-            )
-            if ended_at is None:
+            ended_at = None
+            if historical_plans:
+                ended_at = _timestamp_date(
+                    max(expire_times) if expire_times else sponsor.get("last_pay_time")
+                )
+            if ended_at is None and not (tier == LOVE_TIER and has_love_order):
                 skipped_by_user[user_id] = "missing_dates"
                 continue
             record = {
@@ -495,9 +505,12 @@ def build_sponsor_source(
                 "status": "historical",
                 "kind": "monthly",
                 "startedAt": started_at,
-                "endedAt": ended_at,
                 "monthlyAmount": tier,
             }
+            if ended_at is None:
+                love_order_fallback_count += 1
+            else:
+                record["endedAt"] = ended_at
         else:
             record = {
                 "name": name,
@@ -520,9 +533,15 @@ def build_sponsor_source(
         published_count=len(records),
         skipped_without_name=skipped_without_name,
         unknown_plan_ids=tuple(sorted(unknown_plan_ids)),
+        love_order_fallback_count=love_order_fallback_count,
         love_diagnostics=(
             _summarize_love_orders(
-                order_rows, config.plan_tiers, records_by_user, skipped_by_user
+                order_rows,
+                config.plan_tiers,
+                love_orders_by_user,
+                records_by_user,
+                skipped_by_user,
+                love_order_fallback_count,
             )
             if diagnose_love
             else None
@@ -605,9 +624,10 @@ def main() -> None:
     client = AfdianClient(user_id, token)
     client.ping()
     sponsor_rows = client.query_all("query-sponsor")
+    has_love_plan = LOVE_TIER in config.plan_tiers.values()
     order_rows = (
         client.query_all("query-order")
-        if one_time_public_user_ids or args.diagnose_love
+        if has_love_plan or one_time_public_user_ids or args.diagnose_love
         else []
     )
     result = build_sponsor_source(
@@ -631,6 +651,7 @@ def main() -> None:
     print(f"Afdian sponsors fetched: {result.sponsor_count}")
     print(f"Afdian orders fetched: {result.order_count}")
     print(f"Public sponsors generated: {result.published_count}")
+    print(f"Love tier accounts recovered from orders: {result.love_order_fallback_count}")
     print(
         f"Sponsors skipped without a valid Afdian nickname: {result.skipped_without_name}"
     )

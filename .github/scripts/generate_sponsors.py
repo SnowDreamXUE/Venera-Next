@@ -8,7 +8,7 @@ The normalized source is synchronized from Afdian OpenAPI into
 - status: active or historical
 - kind: monthly or oneTime
 - startedAt: first sponsorship date (YYYY-MM-DD)
-- endedAt: required for historical monthly sponsors
+- endedAt: required for historical monthly sponsors outside the CNY 10 tier
 - monthlyAmount: required for monthly sponsors; used to order featured sponsors
 - url/image/imageAlt: optional promotion for active tier-200 sponsors only
 
@@ -178,7 +178,7 @@ def parse_source(payload: object) -> list[Sponsor]:
                 )
             if status == "active" and ended_at is not None:
                 raise ValueError(f"sponsors[{index}] is active and cannot have endedAt")
-            if status == "historical" and ended_at is None:
+            if status == "historical" and tier != LOVE_TIER and ended_at is None:
                 raise ValueError(
                     f"sponsors[{index}] is historical monthly and requires endedAt"
                 )

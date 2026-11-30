@@ -66,12 +66,13 @@ def _order(
     plan_id: str = "",
     amount: str = "30.00",
     status: int = 2,
+    product_type: int = 0,
 ) -> dict:
     return {
         "user_id": user_id,
         "plan_id": plan_id,
         "total_amount": amount,
-        "product_type": 0,
+        "product_type": product_type,
         "status": status,
         "remark": remark,
     }
@@ -319,6 +320,48 @@ class AfdianSponsorSyncTest(unittest.TestCase):
                 self.assertEqual(result.payload["sponsors"][0]["name"], name)
                 self.assertEqual(result.payload["sponsors"][0]["tier"], 10)
 
+    def test_successful_love_order_recovers_acknowledgement_when_plan_is_missing(self) -> None:
+        sponsor_names = {
+            "paid": "Current nickname",
+            "failed": "Failed payment",
+            "custom": "Custom amount",
+            "other-plan": "Other plan",
+            "other-product": "Other product",
+            "hidden": "Hidden account",
+        }
+        result = afdian.build_sponsor_source(
+            [
+                _sponsor(user_id, name=name, started="2026-05-01T00:00:00")
+                for user_id, name in sponsor_names.items()
+            ],
+            [
+                _order("paid", "Private remark", plan_id="p10", amount="10.00"),
+                _order("paid", plan_id="p10", amount="8.00"),
+                _order("failed", plan_id="p10", amount="10.00", status=1),
+                _order("custom", amount="10.00"),
+                _order("other-plan", plan_id="p30", amount="10.00"),
+                _order("other-product", plan_id="p10", amount="10.00", product_type=1),
+                _order("hidden", plan_id="p10", amount="10.00"),
+            ],
+            _config(),
+            now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+            hidden_user_ids=frozenset({"hidden"}),
+        )
+
+        self.assertEqual(len(result.payload["sponsors"]), 1)
+        record = result.payload["sponsors"][0]
+        self.assertEqual(record["status"], "historical")
+        self.assertNotIn("endedAt", record)
+        self.assertEqual(result.love_order_fallback_count, 1)
+        parsed = generate_sponsors.parse_source(result.payload)
+        public = json.loads(
+            generate_sponsors.render_public_json(generate_sponsors.build_sections(parsed))
+        )
+        self.assertEqual(
+            public["sections"]["love"],
+            [{"name": "Current nickname", "tier": 10, "kind": "monthly"}],
+        )
+
     def test_love_diagnosis_compares_unique_accounts_without_writing_catalog(self) -> None:
         started = "2026-05-01T00:00:00"
         love = _plan("p10", 10, "2026-08-01T00:00:00")
@@ -365,15 +408,15 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             "love_plan_accounts": 5,
             "love_plan_account_coverage": {
                 "hidden": 1,
-                "in_love_list": 1,
+                "in_love_list": 2,
                 "in_other_lists": 1,
                 "missing_from_sponsor_api": 1,
-                "no_recognized_plan": 1,
             },
             "custom_paid_ten_yuan_orders": 1,
             "custom_paid_ten_yuan_accounts": 1,
             "other_plan_paid_ten_yuan_orders": 1,
-            "published_love_accounts": 1,
+            "published_love_accounts": 2,
+            "published_love_accounts_recovered_from_orders": 1,
         })
 
     def test_price_fallback_recognizes_tiers_without_plan_mapping(self) -> None:
