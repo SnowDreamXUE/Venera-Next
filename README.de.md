@@ -399,7 +399,7 @@ VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die w
 
 Solange dein Sponsoring für 30 ¥ pro Monat aktiv ist, erscheint dein Afdian-Spitzname in der App und auf GitHub unter „Aktuelle Sponsoren“. Die Stufe für 10 ¥ pro Monat hat eine eigene Liste. Wenn du deinen Namen entfernen lassen möchtest, wende dich an den Projektbetreuer.
 
-Sponsorenliste und Anzeigeregeln stehen in [SPONSORS.md](SPONSORS.md) (Chinesisch).
+[Sponsorenliste](https://cyrilpeng.github.io/Venera-Next/) · [Förderstufen und Anzeigeregeln](SPONSORS.md) (auf Chinesisch)
 
 ---
 

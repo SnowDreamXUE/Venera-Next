@@ -399,7 +399,7 @@ VeneraNext is free and open source, and voluntary donations support ongoing main
 
 Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
 
-See [SPONSORS.md](SPONSORS.md) for the sponsor list and display policy.
+[Sponsor list](https://cyrilpeng.github.io/Venera-Next/) · [Sponsorship tiers and display policy](SPONSORS.md) (in Chinese)
 
 ---
 

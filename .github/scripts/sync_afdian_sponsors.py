@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / ".github" / "data" / "afdian_sync.json"
-OUTPUT_PATH = ROOT / ".github" / "data" / "sponsors.json"
 
 AFDIAN_API_ROOT = "https://ifdian.net/api/open"
 LOVE_TIER = 10
@@ -549,42 +548,6 @@ def build_sponsor_source(
     )
 
 
-def _validate_removals(previous: object, current: dict[str, object]) -> None:
-    if not isinstance(previous, dict):
-        return
-    old_records = previous.get("sponsors")
-    new_records = current.get("sponsors")
-    if not isinstance(old_records, list) or not isinstance(new_records, list):
-        return
-    old_names = Counter(
-        record.get("name")
-        for record in old_records
-        if isinstance(record, dict) and isinstance(record.get("name"), str)
-    )
-    new_names = Counter(
-        record.get("name")
-        for record in new_records
-        if isinstance(record, dict) and isinstance(record.get("name"), str)
-    )
-    missing = sorted(old_names - new_names)
-    if missing:
-        raise ValueError(
-            "sync would remove existing public sponsors; use --allow-removal after review: "
-            + ", ".join(missing)
-        )
-
-
-def _write_if_changed(path: Path, payload: dict[str, object]) -> bool:
-    content = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    current = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
-    if current == content:
-        return False
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(content, encoding="utf-8")
-    temporary.replace(path)
-    return True
-
-
 def _env_user_ids(name: str) -> frozenset[str]:
     return frozenset(
         value.strip() for value in os.environ.get(name, "").split(",") if value.strip()
@@ -594,9 +557,9 @@ def _env_user_ids(name: str) -> frozenset[str]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--allow-removal",
-        action="store_true",
-        help="allow explicitly reviewed removals from the public sponsor list",
+        "--output",
+        type=Path,
+        help="temporary file for the normalized sponsor source",
     )
     parser.add_argument(
         "--diagnose-love",
@@ -608,6 +571,8 @@ def main() -> None:
         help="override synchronization time using an ISO-8601 timestamp",
     )
     args = parser.parse_args()
+    if not args.diagnose_love and args.output is None:
+        parser.error("--output is required for synchronization")
 
     user_id = os.environ.get("AFDIAN_USER_ID", "").strip()
     token = os.environ.get("AFDIAN_API_TOKEN", "").strip()
@@ -643,10 +608,10 @@ def main() -> None:
         print("Love tier reconciliation: " + json.dumps(result.love_diagnostics))
         return
 
-    previous = _read_json(OUTPUT_PATH)
-    if not args.allow_removal:
-        _validate_removals(previous, result.payload)
-    changed = _write_if_changed(OUTPUT_PATH, result.payload)
+    args.output.write_text(
+        json.dumps(result.payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     print(f"Afdian sponsors fetched: {result.sponsor_count}")
     print(f"Afdian orders fetched: {result.order_count}")
@@ -660,11 +625,6 @@ def main() -> None:
             "Unknown plan IDs (add them to afdian_sync.json if price inference is insufficient): "
             + ", ".join(result.unknown_plan_ids)
         )
-    print(
-        "Normalized sponsor source updated."
-        if changed
-        else "Normalized sponsor source unchanged."
-    )
 
 
 if __name__ == "__main__":

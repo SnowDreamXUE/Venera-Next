@@ -386,6 +386,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         output = StringIO()
         with (
             patch.object(sys, "argv", ["sync_afdian_sponsors.py", "--diagnose-love",
+                                       "--output", "sponsor-source.json",
                                        "--as-of", "2026-07-22T12:00:00+08:00"]),
             patch.dict(afdian.os.environ, {
                 "AFDIAN_USER_ID": "test-creator",
@@ -394,7 +395,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             }, clear=True),
             patch.object(afdian, "load_config", return_value=_config()),
             patch.object(afdian, "AfdianClient") as client,
-            patch.object(afdian, "_write_if_changed") as write_catalog,
+            patch.object(Path, "write_text") as write_catalog,
             redirect_stdout(output),
         ):
             client.return_value.query_all.side_effect = [sponsors, orders]
@@ -455,22 +456,6 @@ class AfdianSponsorSyncTest(unittest.TestCase):
 
         self.assertEqual(result.payload["sponsors"][0]["tier"], 30)
         self.assertEqual(result.payload["sponsors"][0]["monthlyAmount"], 30)
-
-    def test_existing_public_names_cannot_disappear_silently(self) -> None:
-        for before, after in ((1, 0), (2, 1)):
-            with self.subTest(before=before, after=after):
-                previous = {
-                    "schemaVersion": 1,
-                    "sponsors": [{"name": "Existing"}] * before,
-                }
-                current = {
-                    "schemaVersion": 1,
-                    "sponsors": [{"name": "Existing"}] * after,
-                }
-
-                with self.assertRaisesRegex(ValueError, "Existing"):
-                    afdian._validate_removals(previous, current)
-
 
 if __name__ == "__main__":
     unittest.main()

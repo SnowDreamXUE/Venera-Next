@@ -398,7 +398,7 @@ VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择
 
 「加入鸣谢」档的爱发电昵称会在赞助有效期间列入应用和 GitHub 的「当前赞助者」。¥10/月爱心档也有留名权益，昵称可在独立的爱心赞助名单中查看。如需撤下昵称，可联系维护者。
 
-赞助者名单见 [SPONSORS.md](SPONSORS.md)。
+[在线赞助者名单](https://cyrilpeng.github.io/Venera-Next/) · [赞助档位与展示规则](SPONSORS.md)
 
 ---
 
