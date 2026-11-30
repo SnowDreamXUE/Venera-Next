@@ -105,8 +105,11 @@ void main() {
           'hotkey': {'modifiers': 3, 'keyCode': 72},
         };
         appdata.settings['tvLowMemoryMode'] = false;
+        appdata.settings['readerImageSaveDirectory'] =
+            'android://primary:Pictures';
         appdata.settings['blockedWords'] = ['bl'];
         appdata.settings['blockedWordRules'] = {'bl': 'wholeWord:insensitive'};
+        appdata.settings['filterPersonalComicLists'] = true;
         appdata.settings['disableSyncFields'] = 'language, blockedWords';
         final pending = await SourceTransactionJournal.begin(
           dataPath: App.dataPath,
@@ -139,11 +142,16 @@ void main() {
         );
         expect(_settings(complete)['language'], 'zh-CN');
         expect(_settings(complete)['blockedWords'], ['bl']);
+        expect(_settings(complete)['filterPersonalComicLists'], isTrue);
         expect(_settings(complete)['blockedWordRules'], {
           'bl': 'wholeWord:insensitive',
         });
         expect(_settings(complete).containsKey('windowsWindowHotkey'), isFalse);
         expect(_settings(complete).containsKey('tvLowMemoryMode'), isFalse);
+        expect(
+          _settings(complete).containsKey('readerImageSaveDirectory'),
+          isFalse,
+        );
         expect(
           utf8.decode(complete.findFile('comic_source/example.js')!.content),
           '// source',

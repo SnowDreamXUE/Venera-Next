@@ -100,6 +100,20 @@ abstract final class AppearancePreferences {
   static const all = <Preference<Object>>[themeMode, color];
 }
 
+abstract final class HomePreferences {
+  static const moduleOrder = StringListPreference('homeModuleOrder');
+  static const hiddenModules = StringListPreference('hiddenHomeModules');
+  static const showLayoutShortcut = BoolPreference(
+    'showHomeLayoutShortcut',
+    true,
+  );
+  static const all = <Preference<Object>>[
+    moduleOrder,
+    hiddenModules,
+    showLayoutShortcut,
+  ];
+}
+
 abstract final class DiscoveryPreferences {
   static const comicDisplayMode = ChoicePreference(
     'comicDisplayMode',
@@ -176,6 +190,10 @@ abstract final class KeywordPreferences {
   static const comments = StringListPreference('blockedCommentWords');
   static const comicRules = StringMapPreference('blockedWordRules');
   static const commentRules = StringMapPreference('blockedCommentWordRules');
+  static const filterPersonalLists = BoolPreference(
+    'filterPersonalComicLists',
+    false,
+  );
   // Keep legacy lists independently readable by existing consumers/backups.
   static const all = [comics, comments];
   static const ruleOptions = [comicRules, commentRules];
@@ -259,16 +277,25 @@ async function processImage(image, cid, eid, page, sourceKey) {
 }
 ''';
 
+abstract final class ImageSavePreferences {
+  /// A device-local path or persisted Android document-tree reference.
+  static const directory = NullableStringPreference('readerImageSaveDirectory');
+  static const all = <Preference<Object?>>[directory];
+}
+
 Map<String, Object?> get applicationPreferenceDefaults => {
   for (final preference in [
     ...AppPreferences.all,
     ...NetworkPreferences.all,
     ...AppearancePreferences.all,
+    ...HomePreferences.all,
     ...DiscoveryPreferences.all,
     ...KeywordPreferences.all,
     ...KeywordPreferences.ruleOptions,
+    KeywordPreferences.filterPersonalLists,
     ...FavoritePreferences.all,
     ...ImageProcessingPreferences.all,
+    ...ImageSavePreferences.all,
   ])
     preference.key: preference.storageDefault,
 };
