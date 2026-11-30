@@ -3,8 +3,9 @@
 Secrets are read from ``AFDIAN_USER_ID`` and ``AFDIAN_API_TOKEN``. Public names
 come from the sponsor's Afdian account. For one-time acknowledgements, record
 consenting supporters in ``AFDIAN_ONE_TIME_PUBLIC_USER_IDS`` (comma-separated
-Afdian user IDs). The script never writes user IDs, avatars, or raw order data
-to the public catalog.
+Afdian user IDs). Record opt-outs in ``AFDIAN_HIDDEN_USER_IDS`` in the same
+format so the choice follows the account when its nickname changes. The script
+never writes user IDs, avatars, or raw order data to the public catalog.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ class SyncResult:
     published_count: int
     skipped_without_name: int
     unknown_plan_ids: tuple[str, ...]
+    love_diagnostics: dict[str, object] | None = None
 
 
 def _read_json(path: Path) -> object:
@@ -190,7 +192,7 @@ class AfdianClient:
                         self.sleep(2**attempt)
                         continue
                     raise AfdianApiError(
-                        f"Afdian {endpoint} failed: ec={result.get('ec')} em={result.get('em')}"
+                        f"Afdian {endpoint} failed: ec={_int(result.get('ec'))}"
                     )
                 data = result.get("data")
                 if endpoint == "ping" and not isinstance(data, dict):
@@ -287,6 +289,55 @@ def _valid_order(order: dict[str, object]) -> bool:
     return _int(order.get("status")) == 2
 
 
+def _summarize_love_orders(
+    order_rows: list[dict[str, object]],
+    plan_tiers: dict[str, int],
+    records_by_user: dict[str, dict[str, object]],
+    skipped_by_user: dict[str, str],
+) -> dict[str, object]:
+    love_accounts: set[str] = set()
+    custom_accounts: set[str] = set()
+    love_orders = 0
+    custom_orders = 0
+    other_plan_orders = 0
+    for order in order_rows:
+        user_id = _non_empty_string(order.get("user_id"))
+        if not user_id or not _valid_order(order) or _int(order.get("product_type")) != 0:
+            continue
+        plan_id = _non_empty_string(order.get("plan_id"))
+        if plan_tiers.get(plan_id or "") == LOVE_TIER:
+            love_orders += 1
+            love_accounts.add(user_id)
+        elif _decimal(order.get("total_amount")) == LOVE_TIER:
+            if plan_id is None:
+                custom_orders += 1
+                custom_accounts.add(user_id)
+            else:
+                other_plan_orders += 1
+
+    coverage: Counter[str] = Counter()
+    for account in love_accounts:
+        record = records_by_user.get(account)
+        if record is None:
+            category = skipped_by_user.get(account, "missing_from_sponsor_api")
+        elif record["tier"] == LOVE_TIER:
+            category = "in_love_list"
+        else:
+            category = "in_other_lists"
+        coverage[category] += 1
+    return {
+        "love_plan_orders": love_orders,
+        "love_plan_accounts": len(love_accounts),
+        "love_plan_account_coverage": dict(sorted(coverage.items())),
+        "custom_paid_ten_yuan_orders": custom_orders,
+        "custom_paid_ten_yuan_accounts": len(custom_accounts),
+        "other_plan_paid_ten_yuan_orders": other_plan_orders,
+        "published_love_accounts": sum(
+            record["tier"] == LOVE_TIER for record in records_by_user.values()
+        ),
+    }
+
+
 def _profile_fields(
     original_name: str,
     config: SyncConfig,
@@ -313,6 +364,8 @@ def build_sponsor_source(
     *,
     now: datetime,
     one_time_public_user_ids: frozenset[str] = frozenset(),
+    hidden_user_ids: frozenset[str] = frozenset(),
+    diagnose_love: bool = False,
 ) -> SyncResult:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
@@ -332,6 +385,7 @@ def build_sponsor_source(
             qualifying_one_time_users.add(user_id)
 
     records_by_user: dict[str, dict[str, object]] = {}
+    skipped_by_user: dict[str, str] = {}
     unknown_plan_ids: set[str] = set()
     skipped_without_name = 0
     for sponsor in sponsor_rows:
@@ -340,6 +394,9 @@ def build_sponsor_source(
             continue
         user_id = _non_empty_string(user.get("user_id"))
         if user_id is None or user_id in records_by_user:
+            continue
+        if user_id in hidden_user_ids:
+            skipped_by_user[user_id] = "hidden"
             continue
 
         plans = sponsor.get("sponsor_plans")
@@ -363,6 +420,7 @@ def build_sponsor_source(
 
         has_one_time_acknowledgement = user_id in qualifying_one_time_users
         if not (recognized_plans or has_one_time_acknowledgement):
+            skipped_by_user[user_id] = "no_recognized_plan"
             continue
 
         higher_plans = [plan for plan in recognized_plans if plan[0] != LOVE_TIER]
@@ -386,6 +444,7 @@ def build_sponsor_source(
         original_name = _account_nickname(user.get("name"))
         if original_name is None:
             skipped_without_name += 1
+            skipped_by_user[user_id] = "no_valid_nickname"
             continue
 
         started_at = (
@@ -394,19 +453,20 @@ def build_sponsor_source(
             or _timestamp_date(sponsor.get("last_pay_time"))
         )
         if started_at is None:
+            skipped_by_user[user_id] = "missing_dates"
             continue
+
+        profile_result = _profile_fields(
+            original_name, config, featured=active and current_tier == 200
+        )
+        if profile_result is None:
+            skipped_by_user[user_id] = "hidden"
+            continue
+        name, profile_fields = profile_result
 
         if active:
             tier = current_tier
             assert tier is not None
-            profile_result = _profile_fields(
-                original_name,
-                config,
-                featured=tier == 200,
-            )
-            if profile_result is None:
-                continue
-            name, profile_fields = profile_result
             amount = current_amount or Decimal(tier)
             monthly_amount = max(tier, int(amount))
             record: dict[str, object] = {
@@ -420,10 +480,6 @@ def build_sponsor_source(
             }
         elif historical_plans:
             tier = max(plan[0] for plan in historical_plans)
-            profile_result = _profile_fields(original_name, config, featured=False)
-            if profile_result is None:
-                continue
-            name, _ = profile_result
             expire_times = [expire for _, expire in historical_plans if expire]
             ended_at = (
                 _timestamp_date(max(expire_times))
@@ -431,6 +487,7 @@ def build_sponsor_source(
                 else _timestamp_date(sponsor.get("last_pay_time"))
             )
             if ended_at is None:
+                skipped_by_user[user_id] = "missing_dates"
                 continue
             record = {
                 "name": name,
@@ -442,10 +499,6 @@ def build_sponsor_source(
                 "monthlyAmount": tier,
             }
         else:
-            profile_result = _profile_fields(original_name, config, featured=False)
-            if profile_result is None:
-                continue
-            name, _ = profile_result
             record = {
                 "name": name,
                 "tier": 30,
@@ -467,6 +520,13 @@ def build_sponsor_source(
         published_count=len(records),
         skipped_without_name=skipped_without_name,
         unknown_plan_ids=tuple(sorted(unknown_plan_ids)),
+        love_diagnostics=(
+            _summarize_love_orders(
+                order_rows, config.plan_tiers, records_by_user, skipped_by_user
+            )
+            if diagnose_love
+            else None
+        ),
     )
 
 
@@ -506,12 +566,23 @@ def _write_if_changed(path: Path, payload: dict[str, object]) -> bool:
     return True
 
 
+def _env_user_ids(name: str) -> frozenset[str]:
+    return frozenset(
+        value.strip() for value in os.environ.get(name, "").split(",") if value.strip()
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--allow-removal",
         action="store_true",
         help="allow explicitly reviewed removals from the public sponsor list",
+    )
+    parser.add_argument(
+        "--diagnose-love",
+        action="store_true",
+        help="compare ¥10 plan orders with sponsor records and report counts",
     )
     parser.add_argument(
         "--as-of",
@@ -525,11 +596,8 @@ def main() -> None:
         raise SystemExit("AFDIAN_USER_ID and AFDIAN_API_TOKEN are required")
 
     config = load_config()
-    one_time_public_user_ids = frozenset(
-        value.strip()
-        for value in os.environ.get("AFDIAN_ONE_TIME_PUBLIC_USER_IDS", "").split(",")
-        if value.strip()
-    )
+    one_time_public_user_ids = _env_user_ids("AFDIAN_ONE_TIME_PUBLIC_USER_IDS")
+    hidden_user_ids = _env_user_ids("AFDIAN_HIDDEN_USER_IDS")
     now = datetime.fromisoformat(args.as_of) if args.as_of else datetime.now(SHANGHAI)
     if now.tzinfo is None:
         now = now.replace(tzinfo=SHANGHAI)
@@ -537,14 +605,23 @@ def main() -> None:
     client = AfdianClient(user_id, token)
     client.ping()
     sponsor_rows = client.query_all("query-sponsor")
-    order_rows = client.query_all("query-order") if one_time_public_user_ids else []
+    order_rows = (
+        client.query_all("query-order")
+        if one_time_public_user_ids or args.diagnose_love
+        else []
+    )
     result = build_sponsor_source(
         sponsor_rows,
         order_rows,
         config,
         now=now,
         one_time_public_user_ids=one_time_public_user_ids,
+        hidden_user_ids=hidden_user_ids,
+        diagnose_love=args.diagnose_love,
     )
+    if args.diagnose_love:
+        print("Love tier reconciliation: " + json.dumps(result.love_diagnostics))
+        return
 
     previous = _read_json(OUTPUT_PATH)
     if not args.allow_removal:

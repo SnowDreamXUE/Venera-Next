@@ -1,10 +1,12 @@
 import json
 import sys
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime
 from decimal import Decimal
+from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -286,6 +288,93 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         )
         expected_entry = {"name": "小明", "tier": 30, "kind": "monthly"}
         self.assertEqual(public["sections"]["current"], [expected_entry, expected_entry])
+
+    def test_opt_out_follows_the_account_across_nickname_and_plan_changes(self) -> None:
+        monthly = _plan("p30", 30, "2026-08-01T00:00:00")
+        love = _plan("p10", 10, "2026-08-01T00:00:00")
+        past = _plan("p80", 80, "2026-06-01T00:00:00")
+        for name, current, history in (
+            ("共用昵称", monthly, []),
+            ("更名后", love, []),
+            ("更名后", None, [past]),
+            ("更名后", None, []),
+        ):
+            with self.subTest(name=name, current=current, history=history):
+                start = "2026-05-01T00:00:00"
+                result = afdian.build_sponsor_source(
+                    [
+                        _sponsor("visible-id", name=name, started=start, current_plan=love),
+                        _sponsor(
+                            "hidden-id", name=name, started=start, current_plan=current,
+                            plans=history,
+                        ),
+                    ],
+                    [_order("hidden-id")],
+                    _config(),
+                    now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+                    one_time_public_user_ids=frozenset({"hidden-id"}),
+                    hidden_user_ids=frozenset({"hidden-id"}),
+                )
+                self.assertEqual(len(result.payload["sponsors"]), 1)
+                self.assertEqual(result.payload["sponsors"][0]["name"], name)
+                self.assertEqual(result.payload["sponsors"][0]["tier"], 10)
+
+    def test_love_diagnosis_compares_unique_accounts_without_writing_catalog(self) -> None:
+        started = "2026-05-01T00:00:00"
+        love = _plan("p10", 10, "2026-08-01T00:00:00")
+        sponsors = [
+            _sponsor("supporter-a", name="Private name", started=started, current_plan=love),
+            _sponsor("supporter-b", started=started, current_plan=love,
+                     plans=[_plan("p30", 30, "2026-06-01T00:00:00")]),
+            _sponsor("supporter-c", started=started),
+            _sponsor("supporter-e", started=started, current_plan=love),
+        ]
+        orders = [
+            _order("supporter-a", "Private remark", plan_id="p10", amount="10.00"),
+            _order("supporter-a", plan_id="p10", amount="8.00"),
+            _order("supporter-b", plan_id="p10", amount="10.00"),
+            _order("supporter-c", plan_id="p10", amount="10.00"),
+            _order("supporter-d", plan_id="p10", amount="10.00"),
+            _order("supporter-e", plan_id="p10", amount="10.00"),
+            _order("supporter-f", plan_id="p10", amount="10.00", status=1),
+            _order("supporter-g", plan_id="", amount="10.00"),
+            _order("supporter-h", plan_id="p30", amount="10.00"),
+        ]
+        output = StringIO()
+        with (
+            patch.object(sys, "argv", ["sync_afdian_sponsors.py", "--diagnose-love",
+                                       "--as-of", "2026-07-22T12:00:00+08:00"]),
+            patch.dict(afdian.os.environ, {
+                "AFDIAN_USER_ID": "test-creator",
+                "AFDIAN_API_TOKEN": "test-token",
+                "AFDIAN_HIDDEN_USER_IDS": " supporter-e, , supporter-e ",
+            }, clear=True),
+            patch.object(afdian, "load_config", return_value=_config()),
+            patch.object(afdian, "AfdianClient") as client,
+            patch.object(afdian, "_write_if_changed") as write_catalog,
+            redirect_stdout(output),
+        ):
+            client.return_value.query_all.side_effect = [sponsors, orders]
+            afdian.main()
+
+        client.return_value.query_all.assert_has_calls([call("query-sponsor"), call("query-order")])
+        write_catalog.assert_not_called()
+        report = output.getvalue().removeprefix("Love tier reconciliation: ")
+        self.assertEqual(json.loads(report), {
+            "love_plan_orders": 6,
+            "love_plan_accounts": 5,
+            "love_plan_account_coverage": {
+                "hidden": 1,
+                "in_love_list": 1,
+                "in_other_lists": 1,
+                "missing_from_sponsor_api": 1,
+                "no_recognized_plan": 1,
+            },
+            "custom_paid_ten_yuan_orders": 1,
+            "custom_paid_ten_yuan_accounts": 1,
+            "other_plan_paid_ten_yuan_orders": 1,
+            "published_love_accounts": 1,
+        })
 
     def test_price_fallback_recognizes_tiers_without_plan_mapping(self) -> None:
         plan = _plan("unknown-plan", 30, "2026-08-01T00:00:00")

@@ -16,6 +16,10 @@ on:
         required: true
         type: boolean
         default: false
+      diagnose_love:
+        description: "仅核对爱心档的订单与赞助记录，日志只输出数量"
+        type: boolean
+        default: false
 
 concurrency:
   group: sponsors
@@ -32,6 +36,7 @@ jobs:
       AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
       AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
       AFDIAN_ONE_TIME_PUBLIC_USER_IDS: ${{ secrets.AFDIAN_ONE_TIME_PUBLIC_USER_IDS }}
+      AFDIAN_HIDDEN_USER_IDS: ${{ secrets.AFDIAN_HIDDEN_USER_IDS }}
     steps:
       - name: 检出仓库
         uses: actions/checkout@v7
@@ -54,18 +59,23 @@ jobs:
       - name: 从爱发电同步赞助数据
         run: |
           args=()
-          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ inputs.allow_removal }}" = "true" ]; then
+          if [ "${{ inputs.diagnose_love }}" = "true" ]; then
+            args+=(--diagnose-love)
+          elif [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ inputs.allow_removal }}" = "true" ]; then
             args+=(--allow-removal)
           fi
           python3 .github/scripts/sync_afdian_sponsors.py "${args[@]}"
 
       - name: 生成赞助者公开文件
+        if: inputs.diagnose_love != true
         run: python3 .github/scripts/generate_sponsors.py
 
       - name: 检查生成结果
+        if: inputs.diagnose_love != true
         run: python3 .github/scripts/generate_sponsors.py --check
 
       - name: 生成任务摘要
+        if: inputs.diagnose_love != true
         run: |
           echo "## 爱发电赞助同步" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
@@ -74,6 +84,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传同步预览
+        if: inputs.diagnose_love != true
         uses: actions/upload-artifact@v7
         with:
           name: sponsor-sync-preview
@@ -89,7 +100,7 @@ jobs:
           retention-days: 7
 
       - name: 提交赞助者公开文件
-        if: github.event_name != 'workflow_dispatch' || inputs.dry_run == false
+        if: inputs.diagnose_love != true && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
         run: |
           git config --global user.name 'GitHub Action'
           git config --global user.email 'action@github.com'
